@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3-Body Problem on Curved Surfaces</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0a0a1a;
+    color: #e0e0e0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 24px;
+    background: linear-gradient(135deg, #0d1b2a, #1b263b);
+    border-bottom: 1px solid #2a3a5a;
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  header h1 {
+    font-size: 1.15rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    background: linear-gradient(90deg, #64b5f6, #ce93d8);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .surface-tabs {
+    display: flex;
+    gap: 4px;
+  }
+
+  .surface-tabs button {
+    padding: 6px 18px;
+    border: 1px solid #2a3a5a;
+    background: transparent;
+    color: #8899bb;
+    font-size: 0.85rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .surface-tabs button:hover { background: #1b263b; color: #aabbdd; }
+  .surface-tabs button.active {
+    background: linear-gradient(135deg, #1a3a6a, #2a2a5a);
+    color: #fff;
+    border-color: #4a6aaa;
+  }
+
+  .main-area {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  canvas#sim {
+    flex: 1;
+    display: block;
+    cursor: grab;
+  }
+
+  canvas#sim:active { cursor: grabbing; }
+
+  .sidebar {
+    width: 260px;
+    background: #0d1520;
+    border-left: 1px solid #1a2a44;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+
+  .panel {
+    background: #111a2a;
+    border: 1px solid #1a2a44;
+    border-radius: 8px;
+    padding: 12px;
+  }
+
+  .panel h3 {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #667799;
+    margin-bottom: 10px;
+  }
+
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .control-row label {
+    font-size: 0.8rem;
+    color: #99aabb;
+  }
+
+  .control-row input[type=range] {
+    width: 100px;
+    accent-color: #64b5f6;
+  }
+
+  .control-row .val {
+    font-size: 0.75rem;
+    color: #5577aa;
+    min-width: 36px;
+    text-align: right;
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .btn-row button, .action-btn {
+    padding: 5px 12px;
+    border: 1px solid #2a3a5a;
+    background: #111a2a;
+    color: #99aabb;
+    font-size: 0.78rem;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .btn-row button:hover, .action-btn:hover {
+    background: #1a2a44;
+    color: #ccddf0;
+  }
+
+  .btn-row button.active-toggle {
+    background: #1a3a6a;
+    border-color: #4a6aaa;
+    color: #fff;
+  }
+
+  .body-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .body-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+  }
+
+  .body-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .info-text {
+    font-size: 0.72rem;
+    color: #556677;
+    line-height: 1.5;
+  }
+
+  .stats {
+    font-size: 0.78rem;
+    color: #77889a;
+    line-height: 1.7;
+  }
+
+  .stats span { color: #aabbcc; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>3-Body Problem on Curved Surfaces</h1>
+  <div class="surface-tabs">
+    <button class="active" data-surface="torus">Torus</button>
+    <button data-surface="sphere">Sphere</button>
+    <button data-surface="mobius">Mobius Band</button>
+  </div>
+</header>
+
+<div class="main-area">
+  <canvas id="sim"></canvas>
+  <div class="sidebar">
+
+    <div class="panel">
+      <h3>Bodies</h3>
+      <div class="body-legend">
+        <div class="body-legend-item"><div class="body-dot" style="background:#ff6b6b"></div> Body 1 (Red)</div>
+        <div class="body-legend-item"><div class="body-dot" style="background:#51cf66"></div> Body 2 (Green)</div>
+        <div class="body-legend-item"><div class="body-dot" style="background:#339af0"></div> Body 3 (Blue)</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Physics</h3>
+      <div class="control-row">
+        <label>Gravity</label>
+        <input type="range" id="gravity" min="0.1" max="5" step="0.1" value="1.0">
+        <span class="val" id="gravity-val">1.0</span>
+      </div>
+      <div class="control-row">
+        <label>Time Step</label>
+        <input type="range" id="timestep" min="0.1" max="3" step="0.1" value="1.0">
+        <span class="val" id="timestep-val">1.0</span>
+      </div>
+      <div class="control-row">
+        <label>Damping</label>
+        <input type="range" id="damping" min="0.9" max="1.0" step="0.002" value="0.998">
+        <span class="val" id="damping-val">0.998</span>
+      </div>
+      <div class="control-row">
+        <label>Softening</label>
+        <input type="range" id="softening" min="0.01" max="0.5" step="0.01" value="0.1">
+        <span class="val" id="softening-val">0.10</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Display</h3>
+      <div class="btn-row">
+        <button id="btn-trails" class="active-toggle">Trails</button>
+        <button id="btn-wireframe" class="active-toggle">Wireframe</button>
+        <button id="btn-vectors">Velocity</button>
+      </div>
+      <div class="control-row" style="margin-top:10px">
+        <label>Trail Length</label>
+        <input type="range" id="trail-len" min="20" max="500" step="10" value="200">
+        <span class="val" id="trail-len-val">200</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Simulation</h3>
+      <div class="btn-row">
+        <button id="btn-play">Pause</button>
+        <button id="btn-reset">Reset</button>
+        <button id="btn-randomize">Randomize</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Stats</h3>
+      <div class="stats" id="stats">
+        Time: <span id="stat-time">0.00</span><br>
+        Energy: <span id="stat-energy">0.00</span><br>
+        FPS: <span id="stat-fps">0</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>About</h3>
+      <div class="info-text">
+        The 3-body problem studies the chaotic gravitational interaction of three masses.
+        Here, bodies move on the surface of different topological manifolds.
+        Gravity acts along geodesic distances with periodic boundary wrapping.
+        Drag to rotate. Scroll to zoom.
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  3-Body Problem on Curved Surfaces — Full Simulation
+// ============================================================
+
+const canvas = document.getElementById('sim');
+const ctx = canvas.getContext('2d');
+
+// --- State ---
+let currentSurface = 'torus';
+let playing = true;
+let showTrails = true;
+let showWireframe = true;
+let showVelocity = false;
+let trailLength = 200;
+let simTime = 0;
+
+// Camera
+let camTheta = 0.4;   // azimuth
+let camPhi = 0.6;     // elevation
+let camDist = 5.5;
+
+// Physics params
+let G_STRENGTH = 1.0;
+let TIME_SCALE = 1.0;
+let DAMPING = 0.998;
+let SOFTENING = 0.1;
+
+// Body colors
+const COLORS = ['#ff6b6b', '#51cf66', '#339af0'];
+const TRAIL_COLORS = ['rgba(255,107,107,', 'rgba(81,207,102,', 'rgba(51,154,240,'];
+const GLOW_COLORS = ['#ff6b6b', '#51cf66', '#339af0'];
+
+// Bodies: each has (u, v) in parameter space + (vu, vv) velocities
+let bodies = [];
+
+// Trails: array of 3D points per body
+let trails = [[], [], []];
+
+// FPS counter
+let frameCount = 0;
+let lastFpsTime = performance.now();
+let fps = 0;
+
+// ============================================================
+//  Surface Definitions
+// ============================================================
+
+const Surfaces = {
+  // --- TORUS ---
+  torus: {
+    R: 1.5,  // major radius
+    r: 0.6,  // minor radius
+    uRange: [0, 2 * Math.PI],
+    vRange: [0, 2 * Math.PI],
+
+    position(u, v) {
+      const R = this.R, r = this.r;
+      return [
+        (R + r * Math.cos(v)) * Math.cos(u),
+        (R + r * Math.cos(v)) * Math.sin(u),
+        r * Math.sin(v)
+      ];
+    },
+
+    // Partial derivatives for tangent space
+    du(u, v) {
+      const R = this.R, r = this.r;
+      return [
+        -(R + r * Math.cos(v)) * Math.sin(u),
+        (R + r * Math.cos(v)) * Math.cos(u),
+        0
+      ];
+    },
+
+    dv(u, v) {
+      const R = this.R, r = this.r;
+      return [
+        -r * Math.sin(v) * Math.cos(u),
+        -r * Math.sin(v) * Math.sin(u),
+        r * Math.cos(v)
+      ];
+    },
+
+    // Metric tensor components
+    metricG(u, v) {
+      const R = this.R, r = this.r;
+      const h = R + r * Math.cos(v);
+      return { g11: h * h, g12: 0, g22: r * r };
+    },
+
+    wrap(u, v) {
+      u = ((u % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
+      v = ((v % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
+      return [u, v];
+    },
+
+    geodesicDist(u1, v1, u2, v2) {
+      // Approximate: use the minimum Euclidean distance across periodic copies
+      const R = this.R, r = this.r;
+      let best = Infinity;
+      for (let du = -1; du <= 1; du++) {
+        for (let dv = -1; dv <= 1; dv++) {
+          const p1 = this.position(u1, v1);
+          const p2 = this.position(u2 + du * 2 * Math.PI, v2 + dv * 2 * Math.PI);
+          const dx = p2[0]-p1[0], dy = p2[1]-p1[1], dz = p2[2]-p1[2];
+          const d = Math.sqrt(dx*dx + dy*dy + dz*dz);
+          if (d < best) best = d;
+        }
+      }
+      return best;
+    },
+
+    // Gravitational force in parameter space
+    force(u1, v1, u2, v2) {
+      const TWO_PI = 2 * Math.PI;
+      // shortest path in parameter space (periodic)
+      let du = u2 - u1;
+      let dv = v2 - v1;
+      if (du > Math.PI) du -= TWO_PI;
+      if (du < -Math.PI) du += TWO_PI;
+      if (dv > Math.PI) dv -= TWO_PI;
+      if (dv < -Math.PI) dv += TWO_PI;
+
+      const m = this.metricG(u1, v1);
+      const dist2 = m.g11 * du * du + 2 * m.g12 * du * dv + m.g22 * dv * dv;
+      const dist = Math.sqrt(dist2 + SOFTENING * SOFTENING);
+      const fmag = G_STRENGTH / (dist * dist * dist);
+
+      // Force in parameter space - use inverse metric to get contravariant components
+      const det = m.g11 * m.g22 - m.g12 * m.g12;
+      const gi11 = m.g22 / det, gi12 = -m.g12 / det, gi22 = m.g11 / det;
+
+      // Covariant force components
+      const f_u_cov = m.g11 * du + m.g12 * dv;
+      const f_v_cov = m.g12 * du + m.g22 * dv;
+
+      return [fmag * f_u_cov, fmag * f_v_cov];
+    },
+
+    initBodies() {
+      return [
+        { u: 0, v: 0, vu: 0.0, vv: 0.3 },
+        { u: 2*Math.PI/3, v: Math.PI*0.5, vu: -0.15, vv: -0.15 },
+        { u: 4*Math.PI/3, v: Math.PI, vu: 0.15, vv: -0.15 }
+      ];
+    },
+
+    wireframe(nu, nv) {
+      const lines = [];
+      for (let i = 0; i <= nu; i++) {
+        const u = (i / nu) * 2 * Math.PI;
+        const pts = [];
+        for (let j = 0; j <= nv; j++) {
+          const v = (j / nv) * 2 * Math.PI;
+          pts.push(this.position(u, v));
+        }
+        lines.push(pts);
+      }
+      for (let j = 0; j <= nv; j++) {
+        const v = (j / nv) * 2 * Math.PI;
+        const pts = [];
+        for (let i = 0; i <= nu; i++) {
+          const u = (i / nu) * 2 * Math.PI;
+          pts.push(this.position(u, v));
+        }
+        lines.push(pts);
+      }
+      return lines;
+    }
+  },
+
+  // --- SPHERE ---
+  sphere: {
+    radius: 1.6,
+    uRange: [0, 2 * Math.PI],   // theta (longitude)
+    vRange: [0.05, Math.PI - 0.05], // phi (colatitude) - avoid poles
+
+    position(u, v) {
+      const R = this.radius;
+      return [
+        R * Math.sin(v) * Math.cos(u),
+        R * Math.sin(v) * Math.sin(u),
+        R * Math.cos(v)
+      ];
+    },
+
+    du(u, v) {
+      const R = this.radius;
+      return [
+        -R * Math.sin(v) * Math.sin(u),
+        R * Math.sin(v) * Math.cos(u),
+        0
+      ];
+    },
+
+    dv(u, v) {
+      const R = this.radius;
+      return [
+        R * Math.cos(v) * Math.cos(u),
+        R * Math.cos(v) * Math.sin(u),
+        -R * Math.sin(v)
+      ];
+    },
+
+    metricG(u, v) {
+      const R = this.radius;
+      const sv = Math.sin(v);
+      return { g11: R * R * sv * sv, g12: 0, g22: R * R };
+    },
+
+    wrap(u, v) {
+      u = ((u % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
+      // Reflect off poles
+      if (v < 0) { v = -v; u = (u + Math.PI) % (2*Math.PI); }
+      if (v > Math.PI) { v = 2*Math.PI - v; u = (u + Math.PI) % (2*Math.PI); }
+      v = Math.max(0.02, Math.min(Math.PI - 0.02, v));
+      return [u, v];
+    },
+
+    force(u1, v1, u2, v2) {
+      const TWO_PI = 2 * Math.PI;
+      let du = u2 - u1;
+      let dv = v2 - v1;
+      if (du > Math.PI) du -= TWO_PI;
+      if (du < -Math.PI) du += TWO_PI;
+
+      const m = this.metricG(u1, v1);
+      const dist2 = m.g11 * du * du + m.g22 * dv * dv;
+      const dist = Math.sqrt(dist2 + SOFTENING * SOFTENING);
+      const fmag = G_STRENGTH / (dist * dist * dist);
+
+      const f_u_cov = m.g11 * du;
+      const f_v_cov = m.g22 * dv;
+
+      return [fmag * f_u_cov, fmag * f_v_cov];
+    },
+
+    initBodies() {
+      return [
+        { u: 0, v: Math.PI/2, vu: 0.0, vv: 0.25 },
+        { u: 2*Math.PI/3, v: Math.PI/3, vu: 0.2, vv: -0.1 },
+        { u: 4*Math.PI/3, v: 2*Math.PI/3, vu: -0.2, vv: -0.15 }
+      ];
+    },
+
+    wireframe(nu, nv) {
+      const lines = [];
+      // Longitude lines
+      for (let i = 0; i <= nu; i++) {
+        const u = (i / nu) * 2 * Math.PI;
+        const pts = [];
+        for (let j = 0; j <= nv; j++) {
+          const v = (j / nv) * Math.PI;
+          pts.push(this.position(u, v));
+        }
+        lines.push(pts);
+      }
+      // Latitude lines
+      for (let j = 1; j < nv; j++) {
+        const v = (j / nv) * Math.PI;
+        const pts = [];
+        for (let i = 0; i <= nu; i++) {
+          const u = (i / nu) * 2 * Math.PI;
+          pts.push(this.position(u, v));
+        }
+        lines.push(pts);
+      }
+      return lines;
+    }
+  },
+
+  // --- MOBIUS BAND ---
+  mobius: {
+    R: 1.4,   // center radius
+    w: 0.7,   // half-width
+    uRange: [0, 2 * Math.PI],
+    vRange: [-0.9, 0.9],   // across the strip (-1..1 normalized)
+
+    position(u, v) {
+      const R = this.R, w = this.w;
+      const s = v * w;
+      return [
+        (R + s * Math.cos(u / 2)) * Math.cos(u),
+        (R + s * Math.cos(u / 2)) * Math.sin(u),
+        s * Math.sin(u / 2)
+      ];
+    },
+
+    du(u, v) {
+      const R = this.R, w = this.w;
+      const s = v * w;
+      const cu2 = Math.cos(u/2), su2 = Math.sin(u/2);
+      const cu = Math.cos(u), su = Math.sin(u);
+      return [
+        -(R + s*cu2)*su + s*(-su2/2)*cu,
+        (R + s*cu2)*cu + s*(-su2/2)*su,
+        s*cu2/2
+      ];
+    },
+
+    dv(u, v) {
+      const w = this.w;
+      const cu2 = Math.cos(u/2), su2 = Math.sin(u/2);
+      const cu = Math.cos(u), su = Math.sin(u);
+      return [
+        w * cu2 * cu,
+        w * cu2 * su,
+        w * su2
+      ];
+    },
+
+    metricG(u, v) {
+      const tu = this.du(u, v);
+      const tv = this.dv(u, v);
+      const g11 = tu[0]*tu[0] + tu[1]*tu[1] + tu[2]*tu[2];
+      const g12 = tu[0]*tv[0] + tu[1]*tv[1] + tu[2]*tv[2];
+      const g22 = tv[0]*tv[0] + tv[1]*tv[1] + tv[2]*tv[2];
+      return { g11, g12, g22 };
+    },
+
+    wrap(u, v) {
+      // Mobius twist: when u passes 2pi, v flips sign
+      while (u < 0) { u += 2*Math.PI; v = -v; }
+      while (u >= 2*Math.PI) { u -= 2*Math.PI; v = -v; }
+      // Clamp v (reflecting boundary at edges)
+      if (v > 0.9) { v = 0.9 - (v - 0.9); }
+      if (v < -0.9) { v = -0.9 - (v + 0.9); }
+      v = Math.max(-0.9, Math.min(0.9, v));
+      return [u, v];
+    },
+
+    force(u1, v1, u2, v2) {
+      const TWO_PI = 2 * Math.PI;
+      // Try direct path and Mobius-wrapped path
+      let bestDu = u2 - u1;
+      let bestDv = v2 - v1;
+
+      // Direct
+      let du = bestDu, dv = bestDv;
+      if (du > Math.PI) du -= TWO_PI;
+      if (du < -Math.PI) du += TWO_PI;
+
+      const m = this.metricG(u1, v1);
+      let dist2 = m.g11 * du * du + 2 * m.g12 * du * dv + m.g22 * dv * dv;
+
+      // Mobius-wrapped path: go the other way around with v flipped
+      let du2 = u2 - u1;
+      let dv2 = -v2 - v1; // flip v2 for Mobius identification
+      if (du2 > 0) du2 -= TWO_PI; else du2 += TWO_PI;
+      if (du2 > Math.PI) du2 -= TWO_PI;
+      if (du2 < -Math.PI) du2 += TWO_PI;
+
+      const dist2b = m.g11*du2*du2 + 2*m.g12*du2*dv2 + m.g22*dv2*dv2;
+
+      if (dist2b < dist2) {
+        du = du2;
+        dv = dv2;
+        dist2 = dist2b;
+      }
+
+      const dist = Math.sqrt(dist2 + SOFTENING * SOFTENING);
+      const fmag = G_STRENGTH / (dist * dist * dist);
+
+      const det = m.g11 * m.g22 - m.g12 * m.g12;
+      const f_u_cov = m.g11 * du + m.g12 * dv;
+      const f_v_cov = m.g12 * du + m.g22 * dv;
+
+      return [fmag * f_u_cov, fmag * f_v_cov];
+    },
+
+    initBodies() {
+      return [
+        { u: 0, v: 0.0, vu: 0.0, vv: 0.2 },
+        { u: 2*Math.PI/3, v: 0.3, vu: 0.15, vv: -0.1 },
+        { u: 4*Math.PI/3, v: -0.3, vu: -0.15, vv: -0.1 }
+      ];
+    },
+
+    wireframe(nu, nv) {
+      const lines = [];
+      // Lines along u
+      for (let j = 0; j <= nv; j++) {
+        const v = -0.9 + (j / nv) * 1.8;
+        const pts = [];
+        for (let i = 0; i <= nu * 2; i++) {
+          let uu = (i / (nu * 2)) * 4 * Math.PI; // go around twice for full Mobius
+          let vv = v;
+          if (uu >= 2 * Math.PI) { uu -= 2 * Math.PI; vv = -v; }
+          pts.push(this.position(uu, vv));
+        }
+        lines.push(pts);
+      }
+      // Lines along v
+      for (let i = 0; i <= nu; i++) {
+        const u = (i / nu) * 2 * Math.PI;
+        const pts = [];
+        for (let j = 0; j <= nv; j++) {
+          const v = -0.9 + (j / nv) * 1.8;
+          pts.push(this.position(u, v));
+        }
+        lines.push(pts);
+      }
+      return lines;
+    }
+  }
+};
+
+// ============================================================
+//  Camera / Projection
+// ============================================================
+
+function getCameraMatrix() {
+  const ct = Math.cos(camTheta), st = Math.sin(camTheta);
+  const cp = Math.cos(camPhi), sp = Math.sin(camPhi);
+
+  // Eye position
+  const eye = [
+    camDist * cp * Math.cos(camTheta),
+    camDist * cp * Math.sin(camTheta),
+    camDist * sp
+  ];
+
+  // Look-at: origin
+  const fwd = [-eye[0], -eye[1], -eye[2]];
+  const fwdLen = Math.sqrt(fwd[0]*fwd[0]+fwd[1]*fwd[1]+fwd[2]*fwd[2]);
+  fwd[0] /= fwdLen; fwd[1] /= fwdLen; fwd[2] /= fwdLen;
+
+  const up = [0, 0, 1];
+  const right = [
+    fwd[1]*up[2] - fwd[2]*up[1],
+    fwd[2]*up[0] - fwd[0]*up[2],
+    fwd[0]*up[1] - fwd[1]*up[0]
+  ];
+  const rLen = Math.sqrt(right[0]*right[0]+right[1]*right[1]+right[2]*right[2]);
+  if (rLen > 0.001) { right[0]/=rLen; right[1]/=rLen; right[2]/=rLen; }
+
+  const camUp = [
+    right[1]*fwd[2] - right[2]*fwd[1],
+    right[2]*fwd[0] - right[0]*fwd[2],
+    right[0]*fwd[1] - right[1]*fwd[0]
+  ];
+
+  return { eye, right, up: camUp, fwd };
+}
+
+function project(p3d, cam, w, h) {
+  const dx = p3d[0] - cam.eye[0];
+  const dy = p3d[1] - cam.eye[1];
+  const dz = p3d[2] - cam.eye[2];
+
+  const z = dx*cam.fwd[0] + dy*cam.fwd[1] + dz*cam.fwd[2];
+  if (z > -0.01) return null; // behind camera
+
+  const x = dx*cam.right[0] + dy*cam.right[1] + dz*cam.right[2];
+  const y = dx*cam.up[0] + dy*cam.up[1] + dz*cam.up[2];
+
+  const fov = 2.0;
+  const scale = Math.min(w, h) * fov / (-z);
+
+  return [w/2 + x * scale, h/2 - y * scale, z];
+}
+
+// ============================================================
+//  Physics Step (Velocity Verlet on the manifold)
+// ============================================================
+
+function physicsStep(dt) {
+  const surf = Surfaces[currentSurface];
+  const n = bodies.length;
+
+  // Compute accelerations
+  function getAccel() {
+    const acc = bodies.map(() => ({au: 0, av: 0}));
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const f = surf.force(bodies[i].u, bodies[i].v, bodies[j].u, bodies[j].v);
+        acc[i].au += f[0];
+        acc[i].av += f[1];
+
+        // Newton's 3rd law in parameter space (recompute for j's metric)
+        const f2 = surf.force(bodies[j].u, bodies[j].v, bodies[i].u, bodies[i].v);
+        acc[j].au += f2[0];
+        acc[j].av += f2[1];
+      }
+    }
+    return acc;
+  }
+
+  const acc = getAccel();
+
+  // Update positions (half-step velocity verlet)
+  for (let i = 0; i < n; i++) {
+    bodies[i].u += bodies[i].vu * dt + 0.5 * acc[i].au * dt * dt;
+    bodies[i].v += bodies[i].vv * dt + 0.5 * acc[i].av * dt * dt;
+
+    const w = surf.wrap(bodies[i].u, bodies[i].v);
+    bodies[i].u = w[0];
+    bodies[i].v = w[1];
+  }
+
+  // New accelerations
+  const acc2 = getAccel();
+
+  // Update velocities
+  for (let i = 0; i < n; i++) {
+    bodies[i].vu = (bodies[i].vu + 0.5 * (acc[i].au + acc2[i].au) * dt) * DAMPING;
+    bodies[i].vv = (bodies[i].vv + 0.5 * (acc[i].av + acc2[i].av) * dt) * DAMPING;
+
+    // Clamp velocity to prevent blowup
+    const speed = Math.sqrt(bodies[i].vu*bodies[i].vu + bodies[i].vv*bodies[i].vv);
+    if (speed > 5) {
+      bodies[i].vu *= 5 / speed;
+      bodies[i].vv *= 5 / speed;
+    }
+  }
+}
+
+// ============================================================
+//  Compute Energy (for stats display)
+// ============================================================
+
+function computeEnergy() {
+  const surf = Surfaces[currentSurface];
+  let KE = 0, PE = 0;
+
+  for (let i = 0; i < bodies.length; i++) {
+    const m = surf.metricG(bodies[i].u, bodies[i].v);
+    KE += 0.5 * (m.g11 * bodies[i].vu * bodies[i].vu +
+                  2 * m.g12 * bodies[i].vu * bodies[i].vv +
+                  m.g22 * bodies[i].vv * bodies[i].vv);
+
+    for (let j = i + 1; j < bodies.length; j++) {
+      const p1 = surf.position(bodies[i].u, bodies[i].v);
+      const p2 = surf.position(bodies[j].u, bodies[j].v);
+      const dx = p2[0]-p1[0], dy = p2[1]-p1[1], dz = p2[2]-p1[2];
+      const d = Math.sqrt(dx*dx + dy*dy + dz*dz + SOFTENING*SOFTENING);
+      PE -= G_STRENGTH / d;
+    }
+  }
+
+  return KE + PE;
+}
+
+// ============================================================
+//  Rendering
+// ============================================================
+
+function render() {
+  const w = canvas.width;
+  const h = canvas.height;
+  const cam = getCameraMatrix();
+
+  // Clear
+  ctx.fillStyle = '#0a0a1a';
+  ctx.fillRect(0, 0, w, h);
+
+  // Draw subtle grid/stars
+  drawStars(w, h);
+
+  const surf = Surfaces[currentSurface];
+
+  // --- Wireframe ---
+  if (showWireframe) {
+    const nu = currentSurface === 'sphere' ? 16 : 20;
+    const nv = currentSurface === 'sphere' ? 12 : (currentSurface === 'mobius' ? 6 : 16);
+    const wf = surf.wireframe(nu, nv);
+
+    ctx.strokeStyle = 'rgba(40,60,100,0.3)';
+    ctx.lineWidth = 0.5;
+
+    for (const line of wf) {
+      ctx.beginPath();
+      let started = false;
+      for (let k = 0; k < line.length; k++) {
+        const p = project(line[k], cam, w, h);
+        if (p) {
+          if (!started) { ctx.moveTo(p[0], p[1]); started = true; }
+          else ctx.lineTo(p[0], p[1]);
+        } else {
+          started = false;
+        }
+      }
+      ctx.stroke();
+    }
+  }
+
+  // --- Trails ---
+  if (showTrails) {
+    for (let i = 0; i < 3; i++) {
+      const trail = trails[i];
+      if (trail.length < 2) continue;
+
+      for (let k = 1; k < trail.length; k++) {
+        const p1 = project(trail[k-1], cam, w, h);
+        const p2 = project(trail[k], cam, w, h);
+        if (p1 && p2) {
+          const alpha = (k / trail.length) * 0.7;
+          ctx.strokeStyle = TRAIL_COLORS[i] + alpha.toFixed(3) + ')';
+          ctx.lineWidth = 1.5 * (k / trail.length) + 0.5;
+          ctx.beginPath();
+          ctx.moveTo(p1[0], p1[1]);
+          ctx.lineTo(p2[0], p2[1]);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  // --- Bodies ---
+  const bodyScreenPos = [];
+  for (let i = 0; i < 3; i++) {
+    const pos3d = surf.position(bodies[i].u, bodies[i].v);
+    const p = project(pos3d, cam, w, h);
+    bodyScreenPos.push(p);
+
+    if (!p) continue;
+
+    // Glow
+    const grd = ctx.createRadialGradient(p[0], p[1], 2, p[0], p[1], 22);
+    grd.addColorStop(0, GLOW_COLORS[i] + 'aa');
+    grd.addColorStop(0.5, GLOW_COLORS[i] + '33');
+    grd.addColorStop(1, GLOW_COLORS[i] + '00');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(p[0], p[1], 22, 0, 2*Math.PI);
+    ctx.fill();
+
+    // Body
+    ctx.fillStyle = COLORS[i];
+    ctx.shadowColor = COLORS[i];
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(p[0], p[1], 5, 0, 2*Math.PI);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Label
+    ctx.fillStyle = '#ffffff99';
+    ctx.font = '10px monospace';
+    ctx.fillText((i+1).toString(), p[0] + 9, p[1] - 9);
+  }
+
+  // --- Velocity vectors ---
+  if (showVelocity) {
+    for (let i = 0; i < 3; i++) {
+      if (!bodyScreenPos[i]) continue;
+
+      const pos3d = surf.position(bodies[i].u, bodies[i].v);
+      const tu = surf.du(bodies[i].u, bodies[i].v);
+      const tv = surf.dv(bodies[i].u, bodies[i].v);
+
+      const vscale = 0.3;
+      const vel3d = [
+        pos3d[0] + (tu[0]*bodies[i].vu + tv[0]*bodies[i].vv) * vscale,
+        pos3d[1] + (tu[1]*bodies[i].vu + tv[1]*bodies[i].vv) * vscale,
+        pos3d[2] + (tu[2]*bodies[i].vu + tv[2]*bodies[i].vv) * vscale
+      ];
+
+      const pv = project(vel3d, cam, w, h);
+      if (pv) {
+        ctx.strokeStyle = COLORS[i] + 'aa';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(bodyScreenPos[i][0], bodyScreenPos[i][1]);
+        ctx.lineTo(pv[0], pv[1]);
+        ctx.stroke();
+
+        // Arrowhead
+        const dx = pv[0] - bodyScreenPos[i][0];
+        const dy = pv[1] - bodyScreenPos[i][1];
+        const len = Math.sqrt(dx*dx+dy*dy);
+        if (len > 5) {
+          const ax = dx/len, ay = dy/len;
+          ctx.fillStyle = COLORS[i] + 'aa';
+          ctx.beginPath();
+          ctx.moveTo(pv[0], pv[1]);
+          ctx.lineTo(pv[0]-ax*6+ay*3, pv[1]-ay*6-ax*3);
+          ctx.lineTo(pv[0]-ax*6-ay*3, pv[1]-ay*6+ax*3);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  // --- Surface label ---
+  const surfNames = { torus: 'Torus (T\u00b2)', sphere: 'Sphere (S\u00b2)', mobius: 'Mobius Band' };
+  ctx.fillStyle = '#ffffff22';
+  ctx.font = '14px monospace';
+  ctx.fillText(surfNames[currentSurface], 16, h - 16);
+}
+
+let starPositions = null;
+function drawStars(w, h) {
+  if (!starPositions || starPositions.w !== w || starPositions.h !== h) {
+    starPositions = { w, h, pts: [] };
+    for (let i = 0; i < 120; i++) {
+      starPositions.pts.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: Math.random() * 1.2 + 0.3,
+        a: Math.random() * 0.3 + 0.05
+      });
+    }
+  }
+  for (const s of starPositions.pts) {
+    ctx.fillStyle = `rgba(180,200,255,${s.a})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, 2*Math.PI);
+    ctx.fill();
+  }
+}
+
+// ============================================================
+//  Main Loop
+// ============================================================
+
+function resetSim() {
+  const surf = Surfaces[currentSurface];
+  bodies = surf.initBodies();
+  trails = [[], [], []];
+  simTime = 0;
+}
+
+function randomizeBodies() {
+  const surf = Surfaces[currentSurface];
+  const uRange = surf.uRange;
+  const vRange = surf.vRange;
+
+  bodies = [];
+  for (let i = 0; i < 3; i++) {
+    bodies.push({
+      u: uRange[0] + Math.random() * (uRange[1] - uRange[0]),
+      v: vRange[0] + Math.random() * (vRange[1] - vRange[0]),
+      vu: (Math.random() - 0.5) * 0.4,
+      vv: (Math.random() - 0.5) * 0.4
+    });
+  }
+  trails = [[], [], []];
+  simTime = 0;
+}
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const sidebarW = 260;
+  canvas.width = (rect.width - sidebarW) * devicePixelRatio;
+  canvas.height = rect.height * devicePixelRatio;
+  canvas.style.width = (rect.width - sidebarW) + 'px';
+  canvas.style.height = rect.height + 'px';
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  starPositions = null;
+}
+
+function loop(ts) {
+  // FPS
+  frameCount++;
+  if (ts - lastFpsTime > 1000) {
+    fps = frameCount;
+    frameCount = 0;
+    lastFpsTime = ts;
+    document.getElementById('stat-fps').textContent = fps;
+  }
+
+  if (playing) {
+    const dt = 0.008 * TIME_SCALE;
+    const sub = 4; // substeps
+    for (let s = 0; s < sub; s++) {
+      physicsStep(dt / sub);
+    }
+    simTime += dt;
+
+    // Record trails
+    const surf = Surfaces[currentSurface];
+    for (let i = 0; i < 3; i++) {
+      trails[i].push(surf.position(bodies[i].u, bodies[i].v));
+      if (trails[i].length > trailLength) trails[i].shift();
+    }
+
+    // Update stats
+    document.getElementById('stat-time').textContent = simTime.toFixed(2);
+    document.getElementById('stat-energy').textContent = computeEnergy().toFixed(3);
+  }
+
+  render();
+  requestAnimationFrame(loop);
+}
+
+// ============================================================
+//  Input Handling
+// ============================================================
+
+// Mouse drag to rotate
+let dragging = false;
+let lastMx = 0, lastMy = 0;
+
+canvas.addEventListener('mousedown', e => {
+  dragging = true;
+  lastMx = e.clientX;
+  lastMy = e.clientY;
+});
+
+window.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  const dx = e.clientX - lastMx;
+  const dy = e.clientY - lastMy;
+  camTheta -= dx * 0.005;
+  camPhi = Math.max(-Math.PI/2+0.1, Math.min(Math.PI/2-0.1, camPhi + dy * 0.005));
+  lastMx = e.clientX;
+  lastMy = e.clientY;
+});
+
+window.addEventListener('mouseup', () => { dragging = false; });
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  camDist = Math.max(2, Math.min(15, camDist + e.deltaY * 0.005));
+}, { passive: false });
+
+// Touch support
+let lastTouchDist = 0;
+canvas.addEventListener('touchstart', e => {
+  if (e.touches.length === 1) {
+    dragging = true;
+    lastMx = e.touches[0].clientX;
+    lastMy = e.touches[0].clientY;
+  } else if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    lastTouchDist = Math.sqrt(dx*dx+dy*dy);
+  }
+  e.preventDefault();
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+  if (e.touches.length === 1 && dragging) {
+    const dx = e.touches[0].clientX - lastMx;
+    const dy = e.touches[0].clientY - lastMy;
+    camTheta -= dx * 0.005;
+    camPhi = Math.max(-Math.PI/2+0.1, Math.min(Math.PI/2-0.1, camPhi + dy * 0.005));
+    lastMx = e.touches[0].clientX;
+    lastMy = e.touches[0].clientY;
+  } else if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const d = Math.sqrt(dx*dx+dy*dy);
+    camDist = Math.max(2, Math.min(15, camDist - (d - lastTouchDist) * 0.02));
+    lastTouchDist = d;
+  }
+  e.preventDefault();
+}, { passive: false });
+
+canvas.addEventListener('touchend', () => { dragging = false; });
+
+// --- UI Controls ---
+
+// Surface tabs
+document.querySelectorAll('.surface-tabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.surface-tabs button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentSurface = btn.dataset.surface;
+    resetSim();
+  });
+});
+
+// Sliders
+function bindSlider(id, callback) {
+  const el = document.getElementById(id);
+  const valEl = document.getElementById(id + '-val');
+  el.addEventListener('input', () => {
+    const v = parseFloat(el.value);
+    valEl.textContent = v.toFixed(el.step.includes('.0') ? 1 : (el.step.length - 2));
+    callback(v);
+  });
+}
+
+bindSlider('gravity', v => G_STRENGTH = v);
+bindSlider('timestep', v => TIME_SCALE = v);
+bindSlider('damping', v => DAMPING = v);
+bindSlider('softening', v => SOFTENING = v);
+bindSlider('trail-len', v => trailLength = Math.round(v));
+
+// Toggle buttons
+function bindToggle(id, getter, setter) {
+  const btn = document.getElementById(id);
+  btn.addEventListener('click', () => {
+    setter(!getter());
+    btn.classList.toggle('active-toggle');
+  });
+}
+
+bindToggle('btn-trails', () => showTrails, v => showTrails = v);
+bindToggle('btn-wireframe', () => showWireframe, v => showWireframe = v);
+bindToggle('btn-vectors', () => showVelocity, v => showVelocity = v);
+
+// Play/Pause
+document.getElementById('btn-play').addEventListener('click', () => {
+  playing = !playing;
+  document.getElementById('btn-play').textContent = playing ? 'Pause' : 'Play';
+});
+
+// Reset
+document.getElementById('btn-reset').addEventListener('click', resetSim);
+
+// Randomize
+document.getElementById('btn-randomize').addEventListener('click', randomizeBodies);
+
+// ============================================================
+//  Init
+// ============================================================
+
+window.addEventListener('resize', resize);
+resize();
+resetSim();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
